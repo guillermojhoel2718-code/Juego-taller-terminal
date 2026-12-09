@@ -1,0 +1,28 @@
+{
+  "name": "plaza-escapada-virtual-san-luis",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:portable": "node tools/build-portable.mjs",
+    "build:portable:win": "node tools/build-portable.mjs --with-node",
+    "preview": "vite preview",
+    "setup": "node tools/setup-assets.mjs",
+    "check:offline": "node tools/check-offline.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"tests/*.test.mjs\""
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^0.10.22-rc.20250304",
+    "howler": "^2.2.4",
+    "three": "^0.186.1"
+  },
+  "devDependencies": {
+    "@types/howler": "^2.2.12",
+    "@types/three": "^0.186.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0"
+  }
+}

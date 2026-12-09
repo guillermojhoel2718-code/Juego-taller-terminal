@@ -1,0 +1,36 @@
+# Heavy / non-versionable 3D source files (>50 MB)
+*.fbx
+*.FBX
+
+# Dependencies
+node_modules/
+
+# Build outputs
+app/dist/
+dist/
+.vite/
+portable/
+plaza-escapada-virtual-da7518cd-781d-4d6d-8d73-56101f85c794/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS & Editor temporary files
+.DS_Store
+Thumbs.db
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Local environment overrides
+.env.local
+.env.*.local
