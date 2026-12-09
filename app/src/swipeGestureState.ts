@@ -1,69 +1,69 @@
 import type { GestureName, SwipeDirection } from './types';
 
-// Límites y umbrales calibrados para operación robusta en escenas con múltiples personas.
+// Límites y umbrales calibrados para operación a cualquier distancia (0.5–3 m) con bloqueo estricto a 1 sola mano.
 export const NUM_HANDS = 6;
-export const MIN_PALM_SIZE = 0.068;
+export const MIN_PALM_SIZE = 0.028;
 export const MIN_HANDEDNESS_SCORE = 0.6;
 export const DUPLICATE_PALM_DISTANCE = 0.08;
 export const OPERATOR_GRACE_MS = 1000;
-export const OPERATOR_MATCH_MAX_DIST = 0.3;
-export const OPERATOR_SIZE_MIN_RATIO = 0.55;
-export const OPERATOR_SIZE_MAX_RATIO = 1.85;
-export const OPERATOR_SWITCH_SIZE_RATIO = 1.35;
-export const OPERATOR_SWITCH_CONFIRM_FRAMES = 5;
+export const OPERATOR_MATCH_MAX_DIST = 0.28;
+export const OPERATOR_SIZE_MIN_RATIO = 0.5;
+export const OPERATOR_SIZE_MAX_RATIO = 2.0;
+export const OPERATOR_SWITCH_SIZE_RATIO = 1.4;
+export const OPERATOR_SWITCH_CONFIRM_FRAMES = 6;
 export const REENTRY_SKIP_FRAMES = 2;
 export const MAX_PALM_JUMP = 0.18;
 
+// Escala proporcional a la palma y parámetros de zona neutra adaptativa ("Casa").
+export const REF_PALM_SIZE = 0.11;
+export const MIN_PALM_SCALE = 0.42;
+export const MAX_PALM_SCALE = 1.45;
+export const LONG_HOLD_RECENTER_MS = 1200;
+export const HOME_DRIFT_TAU_SEC = 1.4;
+
 export type SwipeSpeedPreset = 'normal' | 'rapido' | 'ultra';
 export type StrokePhase = 'armed' | 'resting' | 'cooldown';
+export type AxisState = 'armed' | 'displaced';
 
 export interface SwipePresetParams {
-  minDistance: number;
-  minVelocity: number;
-  swipeWindowMs: number;
-  sameAxisCooldownMs: number;
-  crossAxisCooldownMs: number;
-  oppositeLockMs: number;
+  baseTriggerX: number;
+  baseTriggerY: number;
+  baseExitVelocity: number;
+  rearmRatio: number;
   dominantRatio: number;
+  minFireIntervalMs: number;
   restSpeed: number;
-  restConfirmMs: number;
 }
 
 export const DEFAULT_SPEED_PRESET: SwipeSpeedPreset = 'rapido';
 
 export const SWIPE_SPEED_PRESETS: Record<SwipeSpeedPreset, SwipePresetParams> = {
   normal: {
-    minDistance: 0.088,
-    minVelocity: 0.46,
-    swipeWindowMs: 165,
-    sameAxisCooldownMs: 240,
-    crossAxisCooldownMs: 135,
-    oppositeLockMs: 400,
-    dominantRatio: 1.35,
+    baseTriggerX: 0.095,
+    baseTriggerY: 0.088,
+    baseExitVelocity: 0.36,
+    rearmRatio: 0.52,
+    dominantRatio: 1.3,
+    minFireIntervalMs: 95,
     restSpeed: 0.22,
-    restConfirmMs: 75,
   },
   rapido: {
-    minDistance: 0.068,
-    minVelocity: 0.38,
-    swipeWindowMs: 140,
-    sameAxisCooldownMs: 170,
-    crossAxisCooldownMs: 95,
-    oppositeLockMs: 310,
-    dominantRatio: 1.3,
+    baseTriggerX: 0.072,
+    baseTriggerY: 0.066,
+    baseExitVelocity: 0.28,
+    rearmRatio: 0.54,
+    dominantRatio: 1.25,
+    minFireIntervalMs: 70,
     restSpeed: 0.24,
-    restConfirmMs: 65,
   },
   ultra: {
-    minDistance: 0.052,
-    minVelocity: 0.32,
-    swipeWindowMs: 120,
-    sameAxisCooldownMs: 125,
-    crossAxisCooldownMs: 75,
-    oppositeLockMs: 250,
-    dominantRatio: 1.25,
+    baseTriggerX: 0.056,
+    baseTriggerY: 0.052,
+    baseExitVelocity: 0.22,
+    rearmRatio: 0.56,
+    dominantRatio: 1.2,
+    minFireIntervalMs: 55,
     restSpeed: 0.26,
-    restConfirmMs: 55,
   },
 };
 
@@ -71,19 +71,18 @@ export function isSwipeSpeedPreset(value: unknown): value is SwipeSpeedPreset {
   return value === 'normal' || value === 'rapido' || value === 'ultra';
 }
 
-// Constantes exportadas alineadas al preset predeterminado ('rapido') por retrocompatibilidad.
-export const SWIPE_WINDOW_MS = SWIPE_SPEED_PRESETS[DEFAULT_SPEED_PRESET].swipeWindowMs;
-export const SWIPE_COOLDOWN_MS = SWIPE_SPEED_PRESETS[DEFAULT_SPEED_PRESET].sameAxisCooldownMs;
-export const CROSS_AXIS_COOLDOWN_MS = SWIPE_SPEED_PRESETS[DEFAULT_SPEED_PRESET].crossAxisCooldownMs;
-export const OPPOSITE_LOCK_MS = SWIPE_SPEED_PRESETS[DEFAULT_SPEED_PRESET].oppositeLockMs;
-export const DEFAULT_DOMINANT_RATIO = SWIPE_SPEED_PRESETS[DEFAULT_SPEED_PRESET].dominantRatio;
-export const REST_CONFIRM_MS = SWIPE_SPEED_PRESETS[DEFAULT_SPEED_PRESET].restConfirmMs;
+export function computePalmScale(palmSize: number): number {
+  if (!Number.isFinite(palmSize) || palmSize <= 0) return MIN_PALM_SCALE;
+  return Math.min(MAX_PALM_SCALE, Math.max(MIN_PALM_SCALE, palmSize / REF_PALM_SIZE));
+}
 
 const CENTER_TIE_SIZE_EPS = 0.015;
 const HANDEDNESS_MISMATCH_PENALTY = 0.08;
 const SCORE_DEDUP_EPS = 0.05;
-const MAX_HISTORY_SAMPLES = 12;
-const MIN_SWIPE_SAMPLE_SPAN_MS = 16;
+const RECENT_VELOCITY_WINDOW_MS = 90;
+const MIN_RECENT_SPAN_MS = 16;
+const MAX_RECENT_SAMPLES = 8;
+const DOMINANT_VELOCITY_RATIO = 1.15;
 
 export const HAND_CONNECTIONS: ReadonlyArray<readonly [number, number]> = [
   [0, 1], [1, 2], [2, 3], [3, 4],
@@ -132,6 +131,10 @@ export interface SwipeSnapshot {
   strokePhase: StrokePhase;
   ignoredHandsCount: number;
   operatorLocked: boolean;
+  homeCenter: { x: number; y: number } | null;
+  homeRadius: { x: number; y: number } | null;
+  horizontalArmed: boolean;
+  verticalArmed: boolean;
 }
 
 export interface SwipeState {
@@ -149,16 +152,15 @@ export interface SwipeState {
 
 export interface SwipeConfig {
   speedPreset?: SwipeSpeedPreset;
-  minDistance?: number;
-  minVelocity?: number;
+  baseTriggerX?: number;
+  baseTriggerY?: number;
+  baseExitVelocity?: number;
+  rearmRatio?: number;
   dominantRatio?: number;
-  swipeWindowMs?: number;
-  cooldownMs?: number;
-  sameAxisCooldownMs?: number;
-  crossAxisCooldownMs?: number;
-  oppositeLockMs?: number;
+  minFireIntervalMs?: number;
   restSpeed?: number;
-  restConfirmMs?: number;
+  longHoldRecenterMs?: number;
+  homeDriftTauSec?: number;
   minPalmSize?: number;
   minHandednessScore?: number;
   duplicatePalmDistance?: number;
@@ -180,8 +182,6 @@ interface ParsedHandCandidate {
   handedness: string | null;
   score: number | null;
 }
-
-type SwipeAxis = 'horizontal' | 'vertical';
 
 export function computePalmMetrics(
   points: ReadonlyArray<Landmark>,
@@ -246,7 +246,7 @@ function parseHandedness(entry: HandednessInput): { label: string | null; score:
 
 /**
  * Punto de control ponderado estable (60% centro de palma, 25% nudillo central, 15% punta del índice):
- * absorbe micro-cierres de dedos sin perder velocidad al hacer swipe con la mano derecha o izquierda.
+ * absorbe micro-cierres de dedos sin perder velocidad con mano derecha o izquierda.
  */
 function computeMirroredControlPoint(
   points: ReadonlyArray<Landmark>,
@@ -260,8 +260,8 @@ function computeMirroredControlPoint(
 }
 
 /**
- * Filtro One Euro calibrado para baja latencia en impulsos rápidos (beta alto)
- * manteniendo estabilidad cuando la mano permanece quieta (minCutoff moderado).
+ * Filtro One Euro calibrado para baja latencia en impulsos rápidos (beta = 24)
+ * manteniendo estabilidad cuando la mano permanece quieta (minCutoff = 1.8).
  */
 export class OneEuroFilter {
   private value: number | null = null;
@@ -306,14 +306,7 @@ export class OneEuroFilter {
 const gestureFor = (d: SwipeDirection): GestureName =>
   ({ up: 'saltar', down: 'agacharse', left: 'izquierda', right: 'derecha' } as const)[d];
 
-const opposite = (d: SwipeDirection): SwipeDirection =>
-  ({ up: 'down', down: 'up', left: 'right', right: 'left' } as const)[d];
-
-const axisFor = (d: SwipeDirection): SwipeAxis =>
-  d === 'left' || d === 'right' ? 'horizontal' : 'vertical';
-
 const blank = (
-  inCooldown = false,
   ignoredHandsCount = 0,
   operatorLocked = false,
 ): SwipeSnapshot => ({
@@ -323,11 +316,15 @@ const blank = (
   activeGesture: 'ninguno',
   cursor: null,
   velocity: { vx: 0, vy: 0 },
-  inCooldown,
+  inCooldown: false,
   armed: false,
-  strokePhase: inCooldown ? 'cooldown' : 'resting',
+  strokePhase: 'resting',
   ignoredHandsCount,
   operatorLocked,
+  homeCenter: null,
+  homeRadius: null,
+  horizontalArmed: false,
+  verticalArmed: false,
 });
 
 function deduplicateCandidates(
@@ -356,11 +353,13 @@ function pickBestForegroundCandidate(candidates: ParsedHandCandidate[]): ParsedH
   for (let i = 1; i < candidates.length; i++) {
     const c = candidates[i];
     const sizeDiff = c.size - best.size;
-    if (Math.abs(sizeDiff) > CENTER_TIE_SIZE_EPS) {
+    // Margen de empate proporcional a la palma para funcionar bien tanto de cerca como a 2.5–3 m.
+    const sizeTieEps = Math.min(CENTER_TIE_SIZE_EPS, Math.max(c.size, best.size) * 0.12);
+    if (Math.abs(sizeDiff) > sizeTieEps) {
       if (sizeDiff > 0) best = c;
       continue;
     }
-    // En empate de tamaño, prioriza la mano más centrada horizontalmente sin sesgo izquierda/derecha.
+    // En empate de tamaño, prioriza la mano más centrada horizontalmente sin sesgo izq/der.
     const distCenterC = Math.abs(c.palmX - 0.5);
     const distCenterBest = Math.abs(best.palmX - 0.5);
     if (distCenterC + 0.005 < distCenterBest) {
@@ -372,6 +371,15 @@ function pickBestForegroundCandidate(candidates: ParsedHandCandidate[]): ParsedH
   return best;
 }
 
+function resolveAxisVelocity(instV: number, winV: number | null): number {
+  if (winV === null) return instV;
+  // Combina velocidad instantánea y reciente solo si apuntan en el mismo sentido (cero inercia al invertir).
+  if (Math.sign(instV) === Math.sign(winV) && instV !== 0) {
+    return Math.abs(instV) >= Math.abs(winV) ? instV : winV;
+  }
+  return instV;
+}
+
 export function createSwipeGestureState(config: SwipeConfig = {}): SwipeState {
   let currentPreset: SwipeSpeedPreset = isSwipeSpeedPreset(config.speedPreset)
     ? config.speedPreset
@@ -379,19 +387,13 @@ export function createSwipeGestureState(config: SwipeConfig = {}): SwipeState {
 
   let activeParams: SwipePresetParams = {
     ...SWIPE_SPEED_PRESETS[currentPreset],
-    ...(config.minDistance !== undefined ? { minDistance: config.minDistance } : {}),
-    ...(config.minVelocity !== undefined ? { minVelocity: config.minVelocity } : {}),
+    ...(config.baseTriggerX !== undefined ? { baseTriggerX: config.baseTriggerX } : {}),
+    ...(config.baseTriggerY !== undefined ? { baseTriggerY: config.baseTriggerY } : {}),
+    ...(config.baseExitVelocity !== undefined ? { baseExitVelocity: config.baseExitVelocity } : {}),
+    ...(config.rearmRatio !== undefined ? { rearmRatio: config.rearmRatio } : {}),
     ...(config.dominantRatio !== undefined ? { dominantRatio: config.dominantRatio } : {}),
-    ...(config.swipeWindowMs !== undefined ? { swipeWindowMs: config.swipeWindowMs } : {}),
-    ...(config.sameAxisCooldownMs !== undefined
-      ? { sameAxisCooldownMs: config.sameAxisCooldownMs }
-      : config.cooldownMs !== undefined
-        ? { sameAxisCooldownMs: config.cooldownMs }
-        : {}),
-    ...(config.crossAxisCooldownMs !== undefined ? { crossAxisCooldownMs: config.crossAxisCooldownMs } : {}),
-    ...(config.oppositeLockMs !== undefined ? { oppositeLockMs: config.oppositeLockMs } : {}),
+    ...(config.minFireIntervalMs !== undefined ? { minFireIntervalMs: config.minFireIntervalMs } : {}),
     ...(config.restSpeed !== undefined ? { restSpeed: config.restSpeed } : {}),
-    ...(config.restConfirmMs !== undefined ? { restConfirmMs: config.restConfirmMs } : {}),
   };
 
   const minPalmSize = config.minPalmSize ?? MIN_PALM_SIZE;
@@ -403,12 +405,14 @@ export function createSwipeGestureState(config: SwipeConfig = {}): SwipeState {
   const operatorSwitchConfirmFrames = config.operatorSwitchConfirmFrames ?? OPERATOR_SWITCH_CONFIRM_FRAMES;
   const reentrySkipFrames = config.reentrySkipFrames ?? REENTRY_SKIP_FRAMES;
   const maxPalmJump = config.maxPalmJump ?? MAX_PALM_JUMP;
+  const longHoldRecenterMs = config.longHoldRecenterMs ?? LONG_HOLD_RECENTER_MS;
+  const homeDriftTauSec = config.homeDriftTauSec ?? HOME_DRIFT_TAU_SEC;
 
-  const filters = [new OneEuroFilter(), new OneEuroFilter()];
-  let history: Array<{ t: number; x: number; y: number }> = [];
+  const filters = [new OneEuroFilter(1.8, 24, 1.0), new OneEuroFilter(1.8, 24, 1.0)];
+  let recentSamples: Array<{ t: number; x: number; y: number }> = [];
   let snapshot = blank();
 
-  // Estado de anclaje espacial del operador único.
+  // Estado de anclaje espacial del operador único (1 sola mano).
   let operatorAnchor: OperatorAnchor | null = null;
   let lastSeenMs = -Infinity;
   let wasOperatorMissing = false;
@@ -418,23 +422,34 @@ export function createSwipeGestureState(config: SwipeConfig = {}): SwipeState {
   let prevControlPoint: { t: number; x: number; y: number } | null = null;
   let prevFilteredPoint: { t: number; x: number; y: number } | null = null;
 
-  // Estado del ciclo de trazo, reposo y anti-rebote.
-  let blockedDirection: SwipeDirection | null = null;
-  let blockedUntil = 0;
+  // Zona neutra adaptativa ("Casa") + máquinas de estado independientes por eje.
+  let homeCenter: { x: number; y: number } | null = null;
+  let horizontalState: AxisState = 'armed';
+  let horizontalDisplacedDir: 'left' | 'right' | null = null;
+  let horizontalStillSinceMs: number | null = null;
+  let verticalState: AxisState = 'armed';
+  let verticalDisplacedDir: 'up' | 'down' | null = null;
+  let verticalStillSinceMs: number | null = null;
   let lastFire = -Infinity;
-  let lastFireAxis: SwipeAxis | null = null;
-  let rearmedByRest = true;
-  let restSinceMs: number | null = null;
-  let restConfirmed = false;
+
+  const resetHomeAxes = (center: { x: number; y: number } | null) => {
+    homeCenter = center ? { x: center.x, y: center.y } : null;
+    horizontalState = 'armed';
+    horizontalDisplacedDir = null;
+    horizontalStillSinceMs = null;
+    verticalState = 'armed';
+    verticalDisplacedDir = null;
+    verticalStillSinceMs = null;
+  };
 
   const clearMotion = () => {
-    history = [];
+    recentSamples = [];
     filters[0].reset();
     filters[1].reset();
     prevControlPoint = null;
     prevFilteredPoint = null;
-    restSinceMs = null;
-    restConfirmed = false;
+    horizontalStillSinceMs = null;
+    verticalStillSinceMs = null;
   };
 
   const clearOperatorLock = () => {
@@ -445,32 +460,23 @@ export function createSwipeGestureState(config: SwipeConfig = {}): SwipeState {
     switchCandidateAnchor = null;
     reentrySkipRemaining = 0;
     clearMotion();
+    resetHomeAxes(null);
   };
 
-  const isCooldownActive = (now: number): boolean =>
-    !rearmedByRest && now - lastFire < activeParams.sameAxisCooldownMs;
-
-  const canFireDirection = (candidate: SwipeDirection, now: number): boolean => {
-    if (!rearmedByRest) {
-      if (candidate === blockedDirection && now < blockedUntil) {
-        return false;
-      }
-      const candidateAxis = axisFor(candidate);
-      const requiredCooldown =
-        lastFireAxis !== null && candidateAxis !== lastFireAxis
-          ? activeParams.crossAxisCooldownMs
-          : activeParams.sameAxisCooldownMs;
-      if (now - lastFire < requiredCooldown) {
-        return false;
-      }
-    }
-    return true;
+  const computeEffectiveRadii = (palmSize: number) => {
+    const palmScale = computePalmScale(palmSize);
+    const triggerX = activeParams.baseTriggerX * palmScale;
+    const triggerY = activeParams.baseTriggerY * palmScale;
+    const rearmX = triggerX * activeParams.rearmRatio;
+    const rearmY = triggerY * activeParams.rearmRatio;
+    const minExitSpeed = activeParams.baseExitVelocity * palmScale;
+    const effectiveRestSpeed = Math.min(activeParams.restSpeed * palmScale, minExitSpeed * 0.85);
+    return { palmScale, triggerX, triggerY, rearmX, rearmY, minExitSpeed, effectiveRestSpeed };
   };
 
   const state: SwipeState = {
     update(landmarksList, handednessList, timestamp = 0) {
       const now = Number.isFinite(timestamp) ? timestamp : 0;
-      const inCooldownBefore = isCooldownActive(now);
 
       // 1. Filtrado inicial: integridad de landmarks y confianza de lateralidad.
       const rawCandidates: ParsedHandCandidate[] = [];
@@ -499,10 +505,10 @@ export function createSwipeGestureState(config: SwipeConfig = {}): SwipeState {
       // 2. Deduplicación de palmas superpuestas (misma mano detectada doble por MediaPipe).
       const uniqueHands = deduplicateCandidates(rawCandidates, duplicatePalmDistance);
 
-      // 3. Filtro de distancia/profundidad: solo manos en primer plano pueden ser operador.
+      // 3. Filtro de tamaño mínimo calibrado hasta ~2.5–3 m (MIN_PALM_SIZE = 0.028).
       const foregroundCandidates = uniqueHands.filter((c) => c.size >= minPalmSize);
 
-      // 4. Seguimiento espacial del operador bloqueado + histéresis de relevo.
+      // 4. Seguimiento espacial estricto de 1 sola mano + histéresis de relevo.
       let selected: ParsedHandCandidate | null = null;
       let triggeredReentry = false;
 
@@ -521,7 +527,6 @@ export function createSwipeGestureState(config: SwipeConfig = {}): SwipeState {
           ) {
             continue;
           }
-          // Lateralidad usada solo como desempate suave cuando el mismo operador sigue presente.
           const handednessMismatch =
             operatorAnchor.handedness !== null &&
             cand.handedness !== null &&
@@ -537,7 +542,7 @@ export function createSwipeGestureState(config: SwipeConfig = {}): SwipeState {
         }
 
         if (matched !== null) {
-          // Buscar si otra mano es claramente más cercana/grande para iniciar relevo con histéresis.
+          // Solo permite relevo si otra mano es claramente más grande/cercana durante N frames consecutivos.
           const switchThreshold = operatorAnchor.size * operatorSwitchSizeRatio;
           let challenger: ParsedHandCandidate | null = null;
           for (const cand of foregroundCandidates) {
@@ -600,17 +605,17 @@ export function createSwipeGestureState(config: SwipeConfig = {}): SwipeState {
           wasOperatorMissing = true;
           switchCandidateFrames = 0;
           switchCandidateAnchor = null;
-          snapshot = blank(inCooldownBefore, uniqueHands.length, true);
+          snapshot = blank(uniqueHands.length, true);
           return snapshot;
         }
       } else {
-        // Sin operador o gracia expirada: liberar bloqueo y elegir mano válida más cercana.
+        // Sin operador o gracia expirada: liberar bloqueo y adquirir la mano más grande/centrada.
         if (operatorAnchor !== null) {
           clearOperatorLock();
         }
         const best = pickBestForegroundCandidate(foregroundCandidates);
         if (!best) {
-          snapshot = blank(inCooldownBefore, uniqueHands.length, false);
+          snapshot = blank(uniqueHands.length, false);
           return snapshot;
         }
         selected = best;
@@ -630,16 +635,23 @@ export function createSwipeGestureState(config: SwipeConfig = {}): SwipeState {
       const ignoredHandsCount = Math.max(0, uniqueHands.length - 1);
       const rawX = selected.controlX;
       const rawY = selected.controlY;
+      const { triggerX, triggerY, rearmX, rearmY, minExitSpeed, effectiveRestSpeed } =
+        computeEffectiveRadii(operatorAnchor.size);
 
-      // 5. Guarda de reentrada y protección contra saltos imposibles en un solo frame.
+      // 5. Guarda de reentrada y establecimiento inicial de la zona casa.
       if (triggeredReentry) {
         clearMotion();
         const x = filters[0].filter(rawX, now);
         const y = filters[1].filter(rawY, now);
-        history = [{ t: now, x, y }];
+        recentSamples = [{ t: now, x, y }];
         prevControlPoint = { t: now, x: rawX, y: rawY };
         prevFilteredPoint = { t: now, x, y };
         reentrySkipRemaining = reentrySkipFrames;
+        if (reentrySkipRemaining === 0) {
+          resetHomeAxes({ x, y });
+        } else {
+          resetHomeAxes(null);
+        }
         snapshot = {
           handDetected: true,
           operatorHandIndex: selected.index,
@@ -647,24 +659,31 @@ export function createSwipeGestureState(config: SwipeConfig = {}): SwipeState {
           activeGesture: 'ninguno',
           cursor: { x, y },
           velocity: { vx: 0, vy: 0 },
-          inCooldown: inCooldownBefore,
+          inCooldown: false,
           armed: false,
-          strokePhase: inCooldownBefore ? 'cooldown' : 'resting',
+          strokePhase: 'resting',
           ignoredHandsCount,
           operatorLocked: true,
+          homeCenter: homeCenter ? { ...homeCenter } : null,
+          homeRadius: homeCenter ? { x: triggerX, y: triggerY } : null,
+          horizontalArmed: false,
+          verticalArmed: false,
         };
         return snapshot;
       }
 
       if (reentrySkipRemaining > 0) {
         reentrySkipRemaining -= 1;
-        // Re-ancla el filtro sin arrastrar inercia previa durante los frames descartados de reentrada.
         clearMotion();
         const x = filters[0].filter(rawX, now);
         const y = filters[1].filter(rawY, now);
-        history = [{ t: now, x, y }];
+        recentSamples = [{ t: now, x, y }];
         prevControlPoint = { t: now, x: rawX, y: rawY };
         prevFilteredPoint = { t: now, x, y };
+        if (reentrySkipRemaining === 0) {
+          // Al completar los frames de estabilización, fija la zona casa en la postura cómoda actual.
+          resetHomeAxes({ x, y });
+        }
         snapshot = {
           handDetected: true,
           operatorHandIndex: selected.index,
@@ -672,11 +691,15 @@ export function createSwipeGestureState(config: SwipeConfig = {}): SwipeState {
           activeGesture: 'ninguno',
           cursor: { x, y },
           velocity: { vx: 0, vy: 0 },
-          inCooldown: inCooldownBefore,
+          inCooldown: false,
           armed: false,
-          strokePhase: inCooldownBefore ? 'cooldown' : 'resting',
+          strokePhase: 'resting',
           ignoredHandsCount,
           operatorLocked: true,
+          homeCenter: homeCenter ? { ...homeCenter } : null,
+          homeRadius: homeCenter ? { x: triggerX, y: triggerY } : null,
+          horizontalArmed: false,
+          verticalArmed: false,
         };
         return snapshot;
       }
@@ -685,12 +708,14 @@ export function createSwipeGestureState(config: SwipeConfig = {}): SwipeState {
         prevControlPoint !== null &&
         Math.hypot(rawX - prevControlPoint.x, rawY - prevControlPoint.y) > maxPalmJump
       ) {
+        // Salto imposible (> MAX_PALM_JUMP): descarta impulso y re-ancla la zona casa sin disparar.
         clearMotion();
         const x = filters[0].filter(rawX, now);
         const y = filters[1].filter(rawY, now);
-        history = [{ t: now, x, y }];
+        recentSamples = [{ t: now, x, y }];
         prevControlPoint = { t: now, x: rawX, y: rawY };
         prevFilteredPoint = { t: now, x, y };
+        resetHomeAxes({ x, y });
         snapshot = {
           handDetected: true,
           operatorHandIndex: selected.index,
@@ -698,133 +723,243 @@ export function createSwipeGestureState(config: SwipeConfig = {}): SwipeState {
           activeGesture: 'ninguno',
           cursor: { x, y },
           velocity: { vx: 0, vy: 0 },
-          inCooldown: inCooldownBefore,
+          inCooldown: false,
           armed: false,
-          strokePhase: inCooldownBefore ? 'cooldown' : 'resting',
+          strokePhase: 'resting',
           ignoredHandsCount,
           operatorLocked: true,
+          homeCenter: { x, y },
+          homeRadius: { x: triggerX, y: triggerY },
+          horizontalArmed: false,
+          verticalArmed: false,
         };
         return snapshot;
       }
 
-      // 6. Filtrado One Euro de respuesta ágil + velocidad instantánea entre frames.
+      // 6. Filtrado One Euro + velocidad instantánea y reciente (sin arrastre al invertir).
       const x = filters[0].filter(rawX, now);
       const y = filters[1].filter(rawY, now);
 
+      const prevFiltered = prevFilteredPoint;
+      const prevRaw = prevControlPoint;
+      const stepDt =
+        prevFiltered !== null && now > prevFiltered.t ? Math.max(0.001, (now - prevFiltered.t) / 1000) : 0;
+
+      let instVx = 0;
+      let instVy = 0;
       let filteredInstSpeed = 0;
-      if (prevFilteredPoint !== null && now > prevFilteredPoint.t) {
-        const stepDt = Math.max(0.001, (now - prevFilteredPoint.t) / 1000);
-        filteredInstSpeed = Math.hypot(x - prevFilteredPoint.x, y - prevFilteredPoint.y) / stepDt;
+      if (prevFiltered !== null && stepDt > 0) {
+        instVx = (x - prevFiltered.x) / stepDt;
+        instVy = (y - prevFiltered.y) / stepDt;
+        filteredInstSpeed = Math.hypot(instVx, instVy);
       }
 
       let rawInstSpeed = filteredInstSpeed;
-      if (prevControlPoint !== null && now > prevControlPoint.t) {
-        const rawDt = Math.max(0.001, (now - prevControlPoint.t) / 1000);
-        rawInstSpeed = Math.hypot(rawX - prevControlPoint.x, rawY - prevControlPoint.y) / rawDt;
+      if (prevRaw !== null && now > prevRaw.t) {
+        const rawDt = Math.max(0.001, (now - prevRaw.t) / 1000);
+        rawInstSpeed = Math.hypot(rawX - prevRaw.x, rawY - prevRaw.y) / rawDt;
       }
 
-      // Usa el mínimo entre velocidad filtrada y cruda para detectar frenadas inmediatas sin
-      // arrastrar la cola del filtro y, a la vez, tolerar micro-temblor al mantener la mano quieta.
       const instSpeed = Math.min(filteredInstSpeed, rawInstSpeed);
-      prevControlPoint = { t: now, x: rawX, y: rawY };
 
-      // 7. Ciclo explícito de trazo y rearme instantáneo por reposo.
-      if (instSpeed < activeParams.restSpeed) {
-        if (restSinceMs === null) {
-          restSinceMs = prevFilteredPoint !== null ? prevFilteredPoint.t : now;
+      recentSamples.push({ t: now, x, y });
+      recentSamples = recentSamples.filter((s) => now - s.t <= RECENT_VELOCITY_WINDOW_MS);
+      if (recentSamples.length > MAX_RECENT_SAMPLES) recentSamples.shift();
+
+      let winVx: number | null = null;
+      let winVy: number | null = null;
+      if (recentSamples.length >= 2) {
+        const oldest = recentSamples[0];
+        const spanMs = now - oldest.t;
+        if (spanMs >= MIN_RECENT_SPAN_MS) {
+          const winDt = spanMs / 1000;
+          winVx = (x - oldest.x) / winDt;
+          winVy = (y - oldest.y) / winDt;
         }
-        if (now - restSinceMs >= activeParams.restConfirmMs) {
-          // Cierra formalmente el trazo anterior: limpia historia, libera bloqueo opuesto y re-arma.
-          restConfirmed = true;
-          rearmedByRest = true;
-          blockedDirection = null;
-          blockedUntil = 0;
-          history = [{ t: now, x, y }];
-        } else {
-          history.push({ t: now, x, y });
-          history = history.filter((q) => now - q.t <= activeParams.swipeWindowMs);
-          if (history.length > MAX_HISTORY_SAMPLES) history.shift();
-        }
-      } else {
-        restSinceMs = null;
-        restConfirmed = false;
-        history.push({ t: now, x, y });
-        history = history.filter((q) => now - q.t <= activeParams.swipeWindowMs);
-        if (history.length > MAX_HISTORY_SAMPLES) history.shift();
       }
 
+      const vx = resolveAxisVelocity(instVx, winVx);
+      const vy = resolveAxisVelocity(instVy, winVy);
+
+      prevControlPoint = { t: now, x: rawX, y: rawY };
       prevFilteredPoint = { t: now, x, y };
 
-      // 8. Evaluación de swipe en 4 direcciones sobre la ventana activa (con encadenamiento entre ejes).
-      const oldest = history[0];
-      const overallDt = oldest && now > oldest.t ? Math.max(0.001, (now - oldest.t) / 1000) : 1;
-      const overallVx = oldest && now > oldest.t ? (x - oldest.x) / overallDt : 0;
-      const overallVy = oldest && now > oldest.t ? (y - oldest.y) / overallDt : 0;
+      if (homeCenter === null) {
+        resetHomeAxes({ x, y });
+      }
+      const home = homeCenter!;
 
-      let swipe: SwipeDirection | null = null;
-      let reportedVx = overallVx;
-      let reportedVy = overallVy;
+      const prevDx = prevFiltered !== null ? prevFiltered.x - home.x : null;
+      const prevDy = prevFiltered !== null ? prevFiltered.y - home.y : null;
+      const dx = x - home.x;
+      const dy = y - home.y;
+      const absDx = Math.abs(dx);
+      const absDy = Math.abs(dy);
+      const isStill = instSpeed < effectiveRestSpeed;
+      const stillStartTime = prevFiltered !== null ? prevFiltered.t : now;
 
-      if (!restConfirmed && history.length >= 2) {
-        // Revisa desde el inicio de la ventana hacia muestras más recientes para evitar que un
-        // residuo horizontal del trazo anterior contamine un impulso vertical limpio consecutivo.
-        for (let i = 0; i < history.length - 1; i++) {
-          const anchor = history[i];
-          const spanMs = now - anchor.t;
-          if (spanMs < MIN_SWIPE_SAMPLE_SPAN_MS) continue;
-          const dt = spanMs / 1000;
-          const dx = x - anchor.x;
-          const dy = y - anchor.y;
-          const vx = dx / dt;
-          const vy = dy / dt;
-          const ax = Math.abs(dx);
-          const ay = Math.abs(dy);
-          const major = Math.max(ax, ay);
-          const minor = Math.min(ax, ay);
-
-          if (
-            major >= activeParams.minDistance &&
-            major / Math.max(minor, 0.012) >= activeParams.dominantRatio &&
-            Math.max(Math.abs(vx), Math.abs(vy)) >= activeParams.minVelocity
-          ) {
-            const candidate: SwipeDirection =
-              ax > ay ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
-            if (canFireDirection(candidate, now)) {
-              swipe = candidate;
-              reportedVx = vx;
-              reportedVy = vy;
-              lastFire = now;
-              lastFireAxis = axisFor(candidate);
-              rearmedByRest = false;
-              blockedDirection = opposite(candidate);
-              blockedUntil = now + activeParams.oppositeLockMs;
-              restSinceMs = null;
-              restConfirmed = false;
-              history = [{ t: now, x, y }];
-              break;
-            }
+      // 7. Re-arme silencioso y re-centrado anti-fatiga en ejes desplazados (regresar NUNCA dispara opuesto).
+      let horizRearmedThisFrame = false;
+      if (horizontalState === 'displaced') {
+        const crossedHomeSoftly =
+          prevDx !== null &&
+          absDx < triggerX &&
+          ((horizontalDisplacedDir === 'right' && prevDx > 0 && dx <= 0) ||
+            (horizontalDisplacedDir === 'left' && prevDx < 0 && dx >= 0));
+        if (absDx <= rearmX || crossedHomeSoftly) {
+          horizontalState = 'armed';
+          horizontalDisplacedDir = null;
+          horizontalStillSinceMs = null;
+          horizRearmedThisFrame = true;
+        } else if (isStill) {
+          if (horizontalStillSinceMs === null) horizontalStillSinceMs = stillStartTime;
+          if (now - horizontalStillSinceMs >= longHoldRecenterMs) {
+            home.x = x;
+            horizontalState = 'armed';
+            horizontalDisplacedDir = null;
+            horizontalStillSinceMs = null;
+            horizRearmedThisFrame = true;
           }
+        } else {
+          horizontalStillSinceMs = null;
+        }
+      } else if (absDx > rearmX) {
+        // Si se movió muy despacio fuera de la zona de rearme sin disparar y se queda quieto >= 1200 ms, re-centra.
+        if (isStill) {
+          if (horizontalStillSinceMs === null) horizontalStillSinceMs = stillStartTime;
+          if (now - horizontalStillSinceMs >= longHoldRecenterMs) {
+            home.x = x;
+            horizontalStillSinceMs = null;
+            horizRearmedThisFrame = true;
+          }
+        } else {
+          horizontalStillSinceMs = null;
+        }
+      } else {
+        horizontalStillSinceMs = null;
+      }
+
+      let vertRearmedThisFrame = false;
+      if (verticalState === 'displaced') {
+        const crossedHomeSoftly =
+          prevDy !== null &&
+          absDy < triggerY &&
+          ((verticalDisplacedDir === 'down' && prevDy > 0 && dy <= 0) ||
+            (verticalDisplacedDir === 'up' && prevDy < 0 && dy >= 0));
+        if (absDy <= rearmY || crossedHomeSoftly) {
+          verticalState = 'armed';
+          verticalDisplacedDir = null;
+          verticalStillSinceMs = null;
+          vertRearmedThisFrame = true;
+        } else if (isStill) {
+          if (verticalStillSinceMs === null) verticalStillSinceMs = stillStartTime;
+          if (now - verticalStillSinceMs >= longHoldRecenterMs) {
+            home.y = y;
+            verticalState = 'armed';
+            verticalDisplacedDir = null;
+            verticalStillSinceMs = null;
+            vertRearmedThisFrame = true;
+          }
+        } else {
+          verticalStillSinceMs = null;
+        }
+      } else if (absDy > rearmY) {
+        if (isStill) {
+          if (verticalStillSinceMs === null) verticalStillSinceMs = stillStartTime;
+          if (now - verticalStillSinceMs >= longHoldRecenterMs) {
+            home.y = y;
+            verticalStillSinceMs = null;
+            vertRearmedThisFrame = true;
+          }
+        } else {
+          verticalStillSinceMs = null;
+        }
+      } else {
+        verticalStillSinceMs = null;
+      }
+
+      // 8. Evaluación de disparo independiente por eje (salida rápida hacia afuera de la zona casa).
+      let swipe: SwipeDirection | null = null;
+      const fireIntervalElapsed = now - lastFire >= activeParams.minFireIntervalMs;
+
+      if (fireIntervalElapsed) {
+        const currentDx = x - home.x;
+        const currentDy = y - home.y;
+        const curAbsDx = Math.abs(currentDx);
+        const curAbsDy = Math.abs(currentDy);
+
+        const horizontalCanFire =
+          !horizRearmedThisFrame &&
+          horizontalState === 'armed' &&
+          curAbsDx >= triggerX &&
+          Math.sign(vx) === Math.sign(currentDx) &&
+          Math.abs(vx) >= minExitSpeed &&
+          (curAbsDx / Math.max(curAbsDy, 0.008) >= activeParams.dominantRatio ||
+            Math.abs(vx) >= Math.abs(vy) * DOMINANT_VELOCITY_RATIO);
+
+        const verticalCanFire =
+          !vertRearmedThisFrame &&
+          verticalState === 'armed' &&
+          curAbsDy >= triggerY &&
+          Math.sign(vy) === Math.sign(currentDy) &&
+          Math.abs(vy) >= minExitSpeed &&
+          (horizontalState === 'displaced' ||
+            curAbsDy / Math.max(curAbsDx, 0.008) >= activeParams.dominantRatio ||
+            Math.abs(vy) >= Math.abs(vx) * DOMINANT_VELOCITY_RATIO);
+
+        if (horizontalCanFire && verticalCanFire) {
+          // Desempate determinista si ambos ejes calificaran en el mismo frame.
+          const normVx = Math.abs(vx) / Math.max(triggerX, 0.001);
+          const normVy = Math.abs(vy) / Math.max(triggerY, 0.001);
+          if (normVx >= normVy) {
+            const dir: 'left' | 'right' = currentDx > 0 ? 'right' : 'left';
+            swipe = dir;
+            horizontalState = 'displaced';
+            horizontalDisplacedDir = dir;
+            horizontalStillSinceMs = null;
+            lastFire = now;
+          } else {
+            const dir: 'up' | 'down' = currentDy < 0 ? 'up' : 'down';
+            swipe = dir;
+            verticalState = 'displaced';
+            verticalDisplacedDir = dir;
+            verticalStillSinceMs = null;
+            lastFire = now;
+          }
+        } else if (horizontalCanFire) {
+          const dir: 'left' | 'right' = currentDx > 0 ? 'right' : 'left';
+          swipe = dir;
+          horizontalState = 'displaced';
+          horizontalDisplacedDir = dir;
+          horizontalStillSinceMs = null;
+          lastFire = now;
+        } else if (verticalCanFire) {
+          const dir: 'up' | 'down' = currentDy < 0 ? 'up' : 'down';
+          swipe = dir;
+          verticalState = 'displaced';
+          verticalDisplacedDir = dir;
+          verticalStillSinceMs = null;
+          lastFire = now;
         }
       }
 
-      // Si expiró el bloqueo opuesto de forma natural por tiempo, limpiarlo.
-      if (blockedDirection !== null && now >= blockedUntil) {
-        blockedDirection = null;
+      // 9. Deriva ergonómica muy suave de homeCenter solo en ejes 'armed' dentro de zona de rearme en reposo.
+      if (swipe === null && isStill && stepDt > 0) {
+        const driftAlpha = 1 - Math.exp(-stepDt / homeDriftTauSec);
+        if (horizontalState === 'armed' && Math.abs(x - home.x) <= rearmX) {
+          home.x += driftAlpha * (x - home.x);
+        }
+        if (verticalState === 'armed' && Math.abs(y - home.y) <= rearmY) {
+          home.y += driftAlpha * (y - home.y);
+        }
       }
 
-      const inCooldown = isCooldownActive(now);
-      let strokePhase: StrokePhase;
-      let armed: boolean;
-      if (swipe !== null || inCooldown) {
-        strokePhase = restSinceMs !== null && swipe === null ? 'resting' : 'cooldown';
-        armed = false;
-      } else if (restConfirmed || restSinceMs === null) {
-        strokePhase = 'armed';
-        armed = true;
-      } else {
-        strokePhase = 'resting';
-        armed = true;
-      }
+      const horizontalArmed = horizontalState === 'armed';
+      const verticalArmed = verticalState === 'armed';
+      const armed = horizontalArmed || verticalArmed;
+      const anyDisplaced = !horizontalArmed || !verticalArmed;
+      const inCooldown = swipe !== null || anyDisplaced;
+      const strokePhase: StrokePhase = anyDisplaced ? 'cooldown' : 'armed';
 
       snapshot = {
         handDetected: true,
@@ -832,12 +967,16 @@ export function createSwipeGestureState(config: SwipeConfig = {}): SwipeState {
         swipe,
         activeGesture: swipe ? gestureFor(swipe) : 'ninguno',
         cursor: { x, y },
-        velocity: { vx: reportedVx, vy: reportedVy },
+        velocity: { vx, vy },
         inCooldown,
         armed,
         strokePhase,
         ignoredHandsCount,
         operatorLocked: true,
+        homeCenter: { x: home.x, y: home.y },
+        homeRadius: { x: triggerX, y: triggerY },
+        horizontalArmed,
+        verticalArmed,
       };
       return snapshot;
     },
@@ -845,20 +984,13 @@ export function createSwipeGestureState(config: SwipeConfig = {}): SwipeState {
     reset() {
       clearOperatorLock();
       lastFire = -Infinity;
-      lastFireAxis = null;
-      rearmedByRest = true;
-      blockedDirection = null;
-      blockedUntil = 0;
       snapshot = blank();
     },
 
     calibrate() {
-      // Libera el anclaje del operador actual para re-enganchar de inmediato al jugador más cercano.
+      // Libera el operador actual y re-fija la zona casa en la postura cómoda de la mano más cercana.
       clearOperatorLock();
-      lastFireAxis = null;
-      rearmedByRest = true;
-      blockedDirection = null;
-      blockedUntil = 0;
+      lastFire = -Infinity;
       snapshot = blank();
     },
 

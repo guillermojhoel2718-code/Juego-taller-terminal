@@ -111,9 +111,9 @@ export class VisionController {
         const commonOptions = {
           runningMode: 'VIDEO' as const,
           numHands: NUM_HANDS,
-          minHandDetectionConfidence: 0.55,
-          minHandPresenceConfidence: 0.55,
-          minTrackingConfidence: 0.55,
+          minHandDetectionConfidence: 0.45,
+          minHandPresenceConfidence: 0.45,
+          minTrackingConfidence: 0.45,
         };
 
         try {
@@ -140,14 +140,14 @@ export class VisionController {
           video: physical
             ? {
                 deviceId: { exact: physical.deviceId },
-                width: { ideal: 320 },
-                height: { ideal: 240 },
+                width: { ideal: 480 },
+                height: { ideal: 360 },
                 frameRate: { ideal: 30 },
                 facingMode: 'user',
               }
             : {
-                width: { ideal: 320 },
-                height: { ideal: 240 },
+                width: { ideal: 480 },
+                height: { ideal: 360 },
                 frameRate: { ideal: 30 },
                 facingMode: 'user',
               },
@@ -156,8 +156,8 @@ export class VisionController {
         mediaStream = await navigator.mediaDevices.getUserMedia({
           audio: false,
           video: {
-            width: { ideal: 320 },
-            height: { ideal: 240 },
+            width: { ideal: 480 },
+            height: { ideal: 360 },
             frameRate: { ideal: 30 },
             facingMode: 'user',
           },
@@ -236,6 +236,10 @@ export class VisionController {
             ignoredHandsCount: snap.ignoredHandsCount,
             landmarks: operatorLandmarks,
             cursor: snap.cursor,
+            homeCenter: snap.homeCenter,
+            homeRadius: snap.homeRadius,
+            horizontalArmed: snap.horizontalArmed,
+            verticalArmed: snap.verticalArmed,
             gesture: this.currentGesture,
             swipe: visibleSwipe,
             inCooldown: snap.inCooldown,

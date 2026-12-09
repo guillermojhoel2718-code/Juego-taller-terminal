@@ -118,3 +118,10 @@
 - [x] **H5.1 (`T-10`, Antigravity Hydrogen):** Máquina de estados ágil con fin de trazo al frenar (`~55–75 ms`), One Euro de baja latencia (`beta = 24`), encadenamiento rápido entre ejes distintos (`carril → saltar`), soporte idéntico mano izquierda/derecha, selector **Normal | Rápido | Ultra** en el HUD (`localStorage`), anillo visual `armed` y `23/23` pruebas CV.
 - [x] **H5.2 (`T-11`, Codex gjhoel):** `app/tools/build-portable.mjs` (`--with-node`, `--skip-build`, `--out`), `Iniciar_Juego.bat` (CRLF con prioridad `portable\node\node.exe` → `node` → `python`), `serve.mjs`, `LEEME.txt`, `app/tests/portable-builder.test.mjs`, scripts `build:portable` / `build:portable:win` y `.gitignore` limpio.
 - [x] **H5.3 (`ORQ-01`):** Suite completa (`28/28`), generación de `portable/` con Node.js v22.14.0 win-x64 (`node.exe`, `80 MB`), actualización de docs y push a `origin/main`.
+
+---
+
+## Fase 6 — Zona Neutra Adaptativa ("Casa") sin falsos disparos al regresar y detección a distancia (1 mano) ✅ (`T-12`)
+
+- [x] **H6.1 (`T-12`, Antigravity Hydrogen):** Zona casa adaptativa con máquinas de estado independientes por eje (`horizontalState`, `verticalState`), regreso al centro 100% silencioso en los 4 sentidos, salto/agachado libre en eje vertical, escala proporcional a la palma (`REF_PALM_SIZE = 0.11`, clamp `0.42–1.45`), `MIN_PALM_SIZE = 0.028` + captura `480×360` + umbrales MediaPipe `0.45` para jugadores hasta ~2.5–3 m manteniendo bloqueo estricto a 1 sola mano (`OPERATOR_SWITCH_CONFIRM_FRAMES = 6`, `1.40×`), deriva suave ergonómica, re-centrado silencioso `>= 1200 ms` y elipse visual de zona casa en el overlay 2D.
+- [x] **H6.2 (`ORQ-01`):** Recompilación `npm run build:portable:win`, verificación `23/23` pruebas + `check:offline`, commit + push a `origin/main` y publicación de GitHub Release `v1.0.1-portable`.

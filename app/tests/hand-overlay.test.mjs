@@ -6,6 +6,9 @@ import {
   CURSOR_ARMED_DOT_COLOR,
   CURSOR_ACTIVE_RING_COLOR,
   CURSOR_ACTIVE_DOT_COLOR,
+  HOME_ZONE_ARMED_COLOR,
+  HOME_ZONE_DISPLACED_COLOR,
+  HOME_TETHER_COLOR,
   projectLandmarkPoint,
   getGestureLabel,
   getSwipeArrowVector,
@@ -21,6 +24,10 @@ function createMockCtx() {
   const texts = [];
   const strokeStyles = [];
   const fillStyles = [];
+  const ellipses = [];
+  const lines = [];
+  const dashes = [];
+  let lastMove = null;
   const ctx = {
     lineWidth: 1,
     lineCap: 'butt',
@@ -33,10 +40,20 @@ function createMockCtx() {
     clearRect() {},
     save() {},
     restore() {},
+    setLineDash(pattern) {
+      dashes.push([...pattern]);
+    },
     beginPath() {},
-    moveTo() {},
-    lineTo() {},
+    moveTo(x, y) {
+      lastMove = { x, y };
+    },
+    lineTo(x, y) {
+      lines.push({ from: lastMove, to: { x, y }, strokeStyle: this.strokeStyle });
+    },
     arc() {},
+    ellipse(x, y, rx, ry) {
+      ellipses.push({ x, y, rx, ry, strokeStyle: this.strokeStyle });
+    },
     fill() {
       fillStyles.push(this.fillStyle);
     },
@@ -48,7 +65,7 @@ function createMockCtx() {
       texts.push(text);
     },
   };
-  return { ctx, texts, strokeStyles, fillStyles };
+  return { ctx, texts, strokeStyles, fillStyles, ellipses, lines, dashes };
 }
 
 test('proyecta landmarks espejados y no espejados', () => {
@@ -92,7 +109,6 @@ test('dibuja operador destacado, manos ignoradas atenuadas e indicador de multit
     mirrored: true,
   });
 
-  // Se dibujan tanto trazos atenuados para manos ignoradas como trazo cian para el operador.
   assert.ok(strokeStyles.some((s) => s.includes('rgba(')));
   assert.ok(strokeStyles.includes('#65d9ff'));
   assert.ok(texts.includes('DERECHA'));
@@ -140,4 +156,54 @@ test('dibuja anillo verde-cian cuando está armada (armed) y dorado durante swip
   assert.ok(flashMock.fillStyles.includes(CURSOR_ACTIVE_DOT_COLOR));
   assert.ok(flashMock.texts.includes('SALTAR'));
   assert.ok(flashMock.texts.includes('↑'));
+});
+
+test('dibuja elipse punteada de zona casa (verde-cian armada, dorada + línea elástica desplazada)', () => {
+  // Estado armado: elipse punteada verde-cian, sin línea elástica, insignia LISTO.
+  const armed = createMockCtx();
+  drawHandOverlay(armed.ctx, 180, 120, {
+    allLandmarks: [makeHand(0.5, 0.5)],
+    operatorHandIndex: 0,
+    cursor: { x: 0.5, y: 0.5 },
+    homeCenter: { x: 0.5, y: 0.5 },
+    homeRadius: { x: 0.08, y: 0.07 },
+    horizontalArmed: true,
+    verticalArmed: true,
+    armed: true,
+    inCooldown: false,
+    gesture: 'ninguno',
+  });
+
+  assert.equal(armed.ellipses.length, 1);
+  assert.ok(Math.abs(armed.ellipses[0].x - 90) < 0.01);
+  assert.ok(Math.abs(armed.ellipses[0].y - 60) < 0.01);
+  assert.ok(Math.abs(armed.ellipses[0].rx - 14.4) < 0.01);
+  assert.ok(Math.abs(armed.ellipses[0].ry - 8.4) < 0.01);
+  assert.equal(armed.ellipses[0].strokeStyle, HOME_ZONE_ARMED_COLOR);
+  assert.ok(armed.dashes.some((d) => d.length === 2 && d[0] > 0));
+  assert.equal(armed.lines.some((l) => l.strokeStyle === HOME_TETHER_COLOR), false);
+  assert.ok(armed.texts.includes('LISTO'));
+
+  // Estado desplazado en X: elipse dorada + línea elástica desde homeCenter (90,60) hasta cursor (126,60).
+  const displaced = createMockCtx();
+  drawHandOverlay(displaced.ctx, 180, 120, {
+    allLandmarks: [makeHand(0.3, 0.5)],
+    operatorHandIndex: 0,
+    cursor: { x: 0.7, y: 0.5 },
+    homeCenter: { x: 0.5, y: 0.5 },
+    homeRadius: { x: 0.08, y: 0.07 },
+    horizontalArmed: false,
+    verticalArmed: true,
+    armed: true,
+    inCooldown: true,
+    gesture: 'ninguno',
+  });
+
+  assert.equal(displaced.ellipses.length, 1);
+  assert.equal(displaced.ellipses[0].strokeStyle, HOME_ZONE_DISPLACED_COLOR);
+  const tether = displaced.lines.find((l) => l.strokeStyle === HOME_TETHER_COLOR);
+  assert.ok(tether, 'debió dibujar la línea elástica desde homeCenter hasta cursor');
+  assert.ok(Math.abs(tether.from.x - 90) < 0.01 && Math.abs(tether.from.y - 60) < 0.01);
+  assert.ok(Math.abs(tether.to.x - 126) < 0.01 && Math.abs(tether.to.y - 60) < 0.01);
+  assert.ok(displaced.texts.includes('CENTRO'));
 });

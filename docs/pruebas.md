@@ -8,13 +8,18 @@
 | P2 | `npm run build` + `npx tsc --noEmit` | `AG-01` (`T-3`, `T-4`, `T-6`) / `ORQ-01` | ✅ Aprobada | 0 errores TypeScript; bundle Vite limpio en `app/dist/` |
 | P3 | `npm run check:offline` (0 CDN en `app/dist/`) | `AG-01` (`T-3`, `T-6`) / `ORQ-01` | ✅ Aprobada | `6 archivos revisados en dist/, 0 URLs externas funcionales` |
 | P4 | `node tests/smoke-assets.test.mjs` | `AG-01` (`T-3`, `T-6`) / `ORQ-01` | ✅ Aprobada | `4/4` pruebas aprobadas |
-| P5 | `node tests/swipe-gesture.test.mjs` | `CX-01` (`T-5`) / `AG-01` (`T-8`, `T-10`) | ✅ Aprobada | `16/16` pruebas aprobadas (4 direcciones izq/der, anti-rebote, fin de trazo al frenar sin residuos, encadenamiento entre ejes, mano quieta >1 s, presets Normal/Rápido/Ultra y suite anti-multitud) |
-| P6 | `node tests/hand-overlay.test.mjs` | `CX-01` (`T-5`) / `AG-01` (`T-8`, `T-10`) | ✅ Aprobada | `7/7` pruebas aprobadas (proyección espejada, 21 conexiones, etiquetas/vectores, insignia `"1P · +N ign."`, render diferenciado y anillo `armed`/cooldown) |
-| P7 | `node tests/portable-builder.test.mjs` + `npm run build:portable:win` | `CX-01` (`T-11`) / `ORQ-01` | ✅ Aprobada | `1/1` prueba aprobada (generación portable, BAT CRLF, HTTP 200 + MIME `.glb`/`.task`) + `portable/node/node.exe` (80 MB) generado |
+| P5 | `node tests/swipe-gesture.test.mjs` | `AG-01` (`T-12`) | ✅ Aprobada | `10/10` pruebas aprobadas (zona casa adaptativa, 0 disparos al regresar en X e Y tras pausas de 80/100/300/750 ms, salto libre con X desplazado, deriva lenta 2 s, jugador a ~2.5–3 m `palmSize = 0.036` + 4 intrusos, izq/der, presets y re-centrado silencioso `>= 1200 ms`) |
+| P6 | `node tests/hand-overlay.test.mjs` | `AG-01` (`T-12`) | ✅ Aprobada | `8/8` pruebas aprobadas (elipse punteada de zona casa verde-cian/dorada, línea elástica `homeCenter → cursor`, insignia `"1P · +N ign."` y render diferenciado) |
+| P7 | `node tests/portable-builder.test.mjs` + `npm run build:portable:win` | `CX-01` (`T-11`) / `ORQ-01` | ✅ Aprobada | `1/1` prueba aprobada + `portable/` actualizado con `index-C972-Oz9.js` y `node.exe` (80 MB) |
 | P8 | Verificación en navegador Chromium (`vite preview` local) | `AG-01` (`T-6`, `T-9`) | ✅ Aprobada | `complexLoaded === true`, 27/27 recursos locales HTTP 200, 0 errores consola, edificio GLB monumental y pista despejada confirmados visualmente en título y carrera |
-| P9 | Prueba con webcam física y `portable\Iniciar_Juego.bat` en Windows | Usuario | ⏳ Pendiente | Probar presets Normal/Rápido/Ultra y ejecución en otro equipo |
+| P9 | Prueba con webcam física y `portable\Iniciar_Juego.bat` en Windows | Usuario | ⏳ Pendiente | Probar Release `v1.0.1-portable` con zona casa adaptativa |
 
 ## Historial de ejecuciones
+
+### 2026-12-09 — Verificación Fase 6 consolidada (`T-12`, `ORQ-01`)
+- `cd app && npx tsc --noEmit` → **OK (código 0)**.
+- `cd app && npm run build:portable:win` → **OK** (`dist/assets/index-C972-Oz9.js`, `check:offline` 0 URLs externas funcionales, `portable/node/node.exe` `80 MB`).
+- `cd app && npm test` → **23/23 aprobadas** (`hand-overlay` 8/8, `portable-builder` 1/1, `smoke-assets` 4/4, `swipe-gesture` 10/10).
 
 ### 2026-12-09 — Verificación Fase 5 consolidada (`T-10`, `T-11`, `ORQ-01`)
 - `cd app && npx tsc --noEmit` → **OK (código 0)**.

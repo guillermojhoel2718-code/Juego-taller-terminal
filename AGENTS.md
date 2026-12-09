@@ -5,9 +5,9 @@
 - **Qué funciona:**
   - `app/` migrado a Vite + TypeScript 100% offline (`three@0.186.1`, `@mediapipe/tasks-vision@0.10.35`, `howler`, `base: "./"`).
   - `centro_san_luis_complejo_v1.glb` montado a escala monumental (`TRACK_RADIUS = 92 m`, `COMPLEX_TARGET_RADIUS = 81.5 m`, altura visible >`10 m`, `5.30 m` de holgura respecto al murete, cámara de título libre de postes, fallback procedural automático) y densidad de obstáculos reducida en **-62%** (`25.1 → 9.5 / 100 m`).
-  - Visión por Computadora MediaPipe Hand Landmarker 100% offline calibrada **anti-multitud + respuesta rápida sin residuos** (`NUM_HANDS = 6`, 1 mano izq/der, anclaje espacial por palma, One Euro rápido `beta = 24`, fin de trazo al frenar `~55–75 ms`, encadenamiento rápido entre ejes, selector HUD **Normal | Rápido | Ultra**, overlay con anillo `armed` e insignia `"1P · +N ign."`).
-  - Generador portable Windows autónomo (`app/tools/build-portable.mjs`, `npm run build:portable:win`) con `portable/Iniciar_Juego.bat`, `serve.mjs`, `LEEME.txt` y `portable/app/` versionados en `main` (y `portable/node/node.exe` excluido en `.gitignore` por pesar 80 MB, disponible en el Release `v1.0.0-portable`).
-  - Pruebas unitarias y de humo: **`28/28`** aprobadas; `npx tsc --noEmit`, `npm run build`, `npm run check:offline`, `npm run build:portable:win` y verificación visual en Chromium completados.
+  - Visión por Computadora MediaPipe Hand Landmarker 100% offline con **Zona Neutra Adaptativa ("Casa") + ejes independientes + escala por palma** (`NUM_HANDS = 6`, `MIN_PALM_SIZE = 0.028` para 0.5–3 m, bloqueo estricto a 1 mano izq/der, regreso al centro 100% silencioso sin falsos disparos, salto/agachado libre en eje vertical, deriva suave ergonómica, re-centrado silencioso `>= 1200 ms`, selector HUD **Normal | Rápido | Ultra**, overlay con elipse de zona casa + línea elástica + insignia `"1P · +N ign."`).
+  - Generador portable Windows autónomo (`app/tools/build-portable.mjs`, `npm run build:portable:win`) con `portable/Iniciar_Juego.bat`, `serve.mjs`, `LEEME.txt` y `portable/app/` versionados en `main` (y `portable/node/node.exe` excluido en `.gitignore` por pesar 80 MB, disponible en el Release `v1.0.1-portable`).
+  - Pruebas unitarias y de humo: **`23/23`** aprobadas; `npx tsc --noEmit`, `npm run build`, `npm run check:offline`, `npm run build:portable:win` completados.
 - **Pendiente:** prueba con webcam física y paquete `portable\` en equipo Windows a cargo del usuario.
 
 ---

@@ -2,19 +2,20 @@
 
 ## Estado actual (actualizado 2026-12-09)
 
-- **Fase actual:** Fases 0 a 5 completadas y verificadas; paquete `portable/` Windows autónomo listo en disco y proyecto publicado en `origin/main`.
+- **Fase actual:** Fases 0 a 6 completadas y verificadas; paquete `portable/` Windows actualizado en `origin/main` y en GitHub Releases (`v1.0.1-portable`).
 - **Qué funciona:**
   - Aplicación Vite + TypeScript 100% offline en `app/` (`three@0.186.1`, `@mediapipe/tasks-vision@0.10.35`, `base: "./"`, 0 URLs externas funcionales verificadas con `check:offline`).
   - Escenario híbrido 3D monumental con `centro_san_luis_complejo_v1.glb` decodificado con `MeshoptDecoder` local: `TRACK_RADIUS = 92 m` (plaza central de `173.6 m`), complejo escalado a radio `81.5 m` (~`163 m` de diámetro, altura visible >`10 m` con realce vertical arquitectónico `1.448×` y `5.30 m` de holgura al murete interior), cámara de título limpia frente a la fachada sin postes del arco, y fallback procedural automático si falla el GLB.
   - Recorrido despejado: densidad de obstáculos reducida en **-62%** (`25.1 → 9.5` obstáculos cada 100 m; espaciado `21.0 → 17.5 m` en vuelta 1 y mínimo `14.2 m` en vueltas 2+; sin obstáculos extra intermedios; `81%` de filas con 1–2 carriles abiertos).
-  - Visión por Computadora en navegador con MediaPipe Hand Landmarker offline calibrada **anti-multitud + respuesta rápida sin residuos**:
-    - 1 mano (derecha o izquierda indistintamente), anclaje espacial por palma (`NUM_HANDS = 6`, `MIN_PALM_SIZE = 0.068`, `MIN_HANDEDNESS_SCORE = 0.60`, deduplicación `< 0.08`, coincidencia espacial `<= 0.30`, histéresis de relevo `5` frames a `>= 1.35×`, `MAX_PALM_JUMP = 0.18`, `REENTRY_SKIP_FRAMES = 2`).
-    - Máquina de estados ágil con filtro One Euro de baja latencia (`beta = 24`), fin de trazo al frenar (`~55–75 ms` de reposo limpiando historial y re-armando de inmediato sin residuos), encadenamiento rápido entre ejes distintos (ej. `carril → saltar`), y selector de rapidez **Normal | Rápido | Ultra** en el HUD (`Rápido` por defecto, persistido en `localStorage` bajo `sanluis.cvSpeedPreset`).
-    - Overlay 2D con anillo verde-cian (`armed`) / dorado (swipe/cooldown), manos ignoradas atenuadas e insignia `"1P · +N ign."`.
-  - Paquete portable Windows 100% autónomo generable con `npm run build:portable` / `npm run build:portable:win` (`app/tools/build-portable.mjs`): produce `portable/` con `Iniciar_Juego.bat` (CRLF), `serve.mjs`, `LEEME.txt`, `app/` compilado offline y `portable/node/node.exe` (Node v22.14.0 win-x64).
+  - Visión por Computadora en navegador con MediaPipe Hand Landmarker offline calibrada con **Zona Neutra Adaptativa ("Casa") + Ejes Independientes + Escala por Palma + Bloqueo estricto a 1 sola mano a cualquier distancia (~0.5–3 m)**:
+    - 1 mano (derecha o izquierda indistintamente), `NUM_HANDS = 6`, `MIN_PALM_SIZE = 0.028`, captura `480×360` ideal y umbrales MediaPipe `0.45`, anclaje espacial por palma (`OPERATOR_MATCH_MAX_DIST = 0.28`, `OPERATOR_SWITCH_SIZE_RATIO = 1.40`, `OPERATOR_SWITCH_CONFIRM_FRAMES = 6`, deduplicación `< 0.08`, `MAX_PALM_JUMP = 0.18`, `REENTRY_SKIP_FRAMES = 2`).
+    - Escala proporcional a la palma (`REF_PALM_SIZE = 0.11`, clamp `0.42–1.45`) para que la zona casa responda igual de rápido cerca o a 2.5–3 m.
+    - Regreso silencioso garantizado: volver al centro tras moverse a izquierda/derecha o tras saltar/agacharse **nunca dispara la dirección contraria**, solo re-arma al entrar en `rearmRadius`; el eje vertical (saltar/agacharse) queda libre aunque el eje horizontal esté desplazado; deriva suave ergonómica en reposo y re-centrado silencioso anti-fatiga tras `>= 1200 ms` desplazado quieto.
+    - Selector de rapidez **Normal | Rápido | Ultra** en el HUD (`Rápido` por defecto, `localStorage` bajo `sanluis.cvSpeedPreset`) y overlay 2D con elipse punteada de "zona casa" + línea elástica al desplazarse + insignia `"1P · +N ign."`.
+  - Paquete portable Windows 100% autónomo generable con `npm run build:portable` / `npm run build:portable:win` (`app/tools/build-portable.mjs`): `portable/Iniciar_Juego.bat`, `serve.mjs`, `LEEME.txt`, `portable/app/` versionados en `main` y `portable/node/node.exe` incluido en el ZIP del Release `v1.0.1-portable`.
   - Teclado (`← / → / A / D`, `Espacio / ↑`, `↓ / S`, `R`, `P`) siempre operativo en paralelo.
-  - Verificación completa: `npx tsc --noEmit`, `npm test` (`28/28`), `npm run build`, `npm run check:offline`, `npm run build:portable:win` y verificación visual en Chromium (`complexLoaded === true`, 27/27 recursos locales HTTP 200, 0 errores en consola).
-- **Pendiente a cargo del usuario:** prueba interactiva en el otro equipo Windows ejecutando `portable\Iniciar_Juego.bat`.
+  - Verificación completa: `npx tsc --noEmit`, `npm test` (`23/23`), `npm run build`, `npm run check:offline`, `npm run build:portable:win`.
+- **Pendiente a cargo del usuario:** prueba interactiva en Windows con el Release `v1.0.1-portable`.
 - **Origen del proyecto:**
   - Juego runner 3D tipo *Subway Surfers* en circuito circular de 3 carriles: `plaza-escapada-virtual-da7518cd-781d-4d6d-8d73-56101f85c794/` (respaldo original intacto).
   - Modelo arquitectónico del complejo: `centro_san_luis_complejo_v1.glb` (9.4 MB, Meshopt + `EXT_mesh_gpu_instancing` + `KHR_mesh_quantization`) y respaldo `centro_san_luis_complejo_v1.fbx` (108 MB, intacto en raíz y excluido de Git).
