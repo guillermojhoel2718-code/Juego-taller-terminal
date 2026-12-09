@@ -72,6 +72,9 @@ export class VisionController {
 
   public setSpeedPreset(preset: SwipeSpeedPreset): void {
     this.gestureState.setSpeedPreset(preset);
+    if (this.active) {
+      this.renderCurrentOverlay([], null);
+    }
   }
 
   public getSpeedPreset(): SwipeSpeedPreset {
@@ -185,6 +188,7 @@ export class VisionController {
       this.lastSwipe = null;
       this.lastSwipeUntil = 0;
       this.gestureState.reset();
+      this.renderCurrentOverlay([], null);
       this.cb.onStatusChange('active', 'Cámara activa');
       this.raf = requestAnimationFrame(this.loop);
       return true;
@@ -222,32 +226,8 @@ export class VisionController {
           this.setGesture(snap.activeGesture);
         }
 
-        const canvas = this.previewCanvas;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          canvas.width = canvas.width || 180;
-          canvas.height = canvas.height || 120;
-          const visibleSwipe = time <= this.lastSwipeUntil ? this.lastSwipe : null;
-          const operatorLandmarks =
-            snap.operatorHandIndex >= 0 ? landmarks[snap.operatorHandIndex] ?? null : null;
-          drawHandOverlay(ctx, canvas.width, canvas.height, {
-            allLandmarks: landmarks,
-            operatorHandIndex: snap.operatorHandIndex,
-            ignoredHandsCount: snap.ignoredHandsCount,
-            landmarks: operatorLandmarks,
-            cursor: snap.cursor,
-            homeCenter: snap.homeCenter,
-            homeRadius: snap.homeRadius,
-            horizontalArmed: snap.horizontalArmed,
-            verticalArmed: snap.verticalArmed,
-            gesture: this.currentGesture,
-            swipe: visibleSwipe,
-            inCooldown: snap.inCooldown,
-            armed: snap.armed,
-            strokePhase: snap.strokePhase,
-            mirrored: true,
-          });
-        }
+        const visibleSwipe = time <= this.lastSwipeUntil ? this.lastSwipe : null;
+        this.renderCurrentOverlay(landmarks, visibleSwipe);
       } catch {
         // Un frame defectuoso no debe detener el bucle de cámara.
       }
@@ -255,6 +235,37 @@ export class VisionController {
 
     this.raf = requestAnimationFrame(this.loop);
   };
+
+  private renderCurrentOverlay(
+    landmarks: ReadonlyArray<ReadonlyArray<{ x: number; y: number; z?: number }>>,
+    visibleSwipe: SwipeDirection | null,
+  ): void {
+    const canvas = this.previewCanvas;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    canvas.width = canvas.width || 180;
+    canvas.height = canvas.height || 120;
+    const snap = this.gestureState.getSnapshot();
+    const operatorLandmarks =
+      snap.handDetected && snap.operatorHandIndex >= 0 ? landmarks[snap.operatorHandIndex] ?? null : null;
+    drawHandOverlay(ctx, canvas.width, canvas.height, {
+      allLandmarks: landmarks,
+      operatorHandIndex: snap.operatorHandIndex,
+      ignoredHandsCount: snap.ignoredHandsCount,
+      landmarks: operatorLandmarks,
+      cursor: snap.cursor,
+      homeCenter: snap.homeCenter,
+      homeRadius: snap.homeRadius,
+      horizontalArmed: snap.horizontalArmed,
+      verticalArmed: snap.verticalArmed,
+      gesture: this.currentGesture,
+      swipe: visibleSwipe,
+      inCooldown: snap.inCooldown,
+      armed: snap.armed,
+      strokePhase: snap.strokePhase,
+      mirrored: true,
+    });
+  }
 
   private setGesture(value: GestureName): void {
     this.currentGesture = value;

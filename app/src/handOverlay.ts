@@ -1,13 +1,19 @@
 import type { GestureName, SwipeDirection } from './types';
 import type { Landmark, StrokePhase } from './swipeGestureState';
 
+export const DEFAULT_OVAL_CENTER = Object.freeze({ x: 0.5, y: 0.5 });
+export const DEFAULT_OVAL_RADIUS = Object.freeze({ x: 0.155, y: 0.185 });
+
 export const CURSOR_ARMED_RING_COLOR = '#34f5c5';
 export const CURSOR_ARMED_DOT_COLOR = '#67f9d8';
 export const CURSOR_ACTIVE_RING_COLOR = '#ffd166';
 export const CURSOR_ACTIVE_DOT_COLOR = '#fff1a8';
-export const HOME_ZONE_ARMED_COLOR = 'rgba(52, 245, 197, 0.58)';
-export const HOME_ZONE_DISPLACED_COLOR = 'rgba(255, 209, 102, 0.72)';
-export const HOME_TETHER_COLOR = 'rgba(255, 209, 102, 0.76)';
+export const HOME_ZONE_ARMED_COLOR = '#34f5c5';
+export const HOME_ZONE_DISPLACED_COLOR = '#ffd166';
+export const HOME_ZONE_IDLE_COLOR = 'rgba(214, 244, 255, 0.62)';
+export const HOME_GUIDE_ARROW_COLOR = 'rgba(220, 246, 255, 0.82)';
+export const HOME_GUIDE_ARROW_ACTIVE_COLOR = '#ffd166';
+export const HOME_TETHER_COLOR = 'rgba(255, 209, 102, 0.80)';
 
 export const HAND_CONNECTIONS: ReadonlyArray<readonly [number, number]> = [
   [0, 1], [1, 2], [2, 3], [3, 4],
@@ -69,9 +75,9 @@ export interface HandOverlayOptions {
   /** Retrocompatibilidad: landmarks directos de la mano activa si no se envía `allLandmarks`. */
   landmarks?: ReadonlyArray<Landmark> | null;
   cursor?: { x: number; y: number } | null;
-  /** Centro de la zona neutra adaptativa ("Casa") en coordenadas espejadas [0..1]. */
+  /** Centro fijo del óvalo central en coordenadas espejadas [0..1] (por defecto 0.5, 0.5). */
   homeCenter?: { x: number; y: number } | null;
-  /** Radios efectivos de disparo (triggerX, triggerY) ya escalados por tamaño de palma. */
+  /** Radios del óvalo del preset activo (ovalRadiusX, ovalRadiusY). */
   homeRadius?: { x: number; y: number } | null;
   horizontalArmed?: boolean;
   verticalArmed?: boolean;
@@ -89,6 +95,37 @@ function isFinitePoint(point: Landmark | undefined): point is Landmark {
 
 function isFiniteCoord(point: { x: number; y: number } | null | undefined): point is { x: number; y: number } {
   return Boolean(point && Number.isFinite(point.x) && Number.isFinite(point.y));
+}
+
+function directionFromGesture(gesture: GestureName | undefined): SwipeDirection | null {
+  if (gesture === 'saltar') return 'up';
+  if (gesture === 'agacharse') return 'down';
+  if (gesture === 'izquierda') return 'left';
+  if (gesture === 'derecha') return 'right';
+  return null;
+}
+
+function resolveActiveDirection(
+  options: HandOverlayOptions,
+  hasOperator: boolean,
+  anyAxisDisplaced: boolean,
+  homeCenter: { x: number; y: number },
+  homeRadius: { x: number; y: number },
+): SwipeDirection | null {
+  if (options.swipe) return options.swipe;
+  const fromGesture = directionFromGesture(options.gesture);
+  if (fromGesture) return fromGesture;
+  if (hasOperator && anyAxisDisplaced && isFiniteCoord(options.cursor)) {
+    const dx = options.cursor.x - homeCenter.x;
+    const dy = options.cursor.y - homeCenter.y;
+    const nx = dx / Math.max(homeRadius.x, 0.001);
+    const ny = dy / Math.max(homeRadius.y, 0.001);
+    if (Math.abs(nx) >= Math.abs(ny)) {
+      return dx >= 0 ? 'right' : 'left';
+    }
+    return dy < 0 ? 'up' : 'down';
+  }
+  return null;
 }
 
 function drawSkeleton(
@@ -137,27 +174,41 @@ function drawSkeleton(
   ctx.restore();
 }
 
-function drawHomeZone(
+function drawCentralOval(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
   homeCenter: { x: number; y: number },
   homeRadius: { x: number; y: number },
   cursor: { x: number; y: number } | null | undefined,
-  anyAxisDisplaced: boolean,
+  mode: 'idle' | 'armed' | 'displaced',
+  activeDirection: SwipeDirection | null,
 ): void {
   if (homeRadius.x <= 0 || homeRadius.y <= 0) return;
   const hx = homeCenter.x * width;
   const hy = homeCenter.y * height;
-  const rx = Math.max(4, homeRadius.x * width);
-  const ry = Math.max(4, homeRadius.y * height);
+  const rx = Math.max(8, homeRadius.x * width);
+  const ry = Math.max(8, homeRadius.y * height);
+
+  const fillStyle =
+    mode === 'displaced'
+      ? 'rgba(255, 209, 102, 0.13)'
+      : mode === 'armed'
+        ? 'rgba(52, 245, 197, 0.10)'
+        : 'rgba(214, 244, 255, 0.06)';
+  const strokeStyle =
+    mode === 'displaced'
+      ? HOME_ZONE_DISPLACED_COLOR
+      : mode === 'armed'
+        ? HOME_ZONE_ARMED_COLOR
+        : HOME_ZONE_IDLE_COLOR;
 
   ctx.save();
-  ctx.fillStyle = anyAxisDisplaced ? 'rgba(255, 209, 102, 0.08)' : 'rgba(52, 245, 197, 0.07)';
-  ctx.strokeStyle = anyAxisDisplaced ? HOME_ZONE_DISPLACED_COLOR : HOME_ZONE_ARMED_COLOR;
-  ctx.lineWidth = Math.max(1.2, width / 118);
+  ctx.fillStyle = fillStyle;
+  ctx.strokeStyle = strokeStyle;
+  ctx.lineWidth = Math.max(1.8, width / 95);
   if (typeof ctx.setLineDash === 'function') {
-    ctx.setLineDash([4, 3]);
+    ctx.setLineDash(mode === 'idle' ? [5, 3] : []);
   }
 
   ctx.beginPath();
@@ -173,23 +224,45 @@ function drawHomeZone(
     ctx.setLineDash([]);
   }
 
-  // Punto central sutil de la zona casa.
-  ctx.fillStyle = anyAxisDisplaced ? HOME_ZONE_DISPLACED_COLOR : HOME_ZONE_ARMED_COLOR;
+  // Punto central nítido de referencia del óvalo.
+  ctx.fillStyle = strokeStyle;
   ctx.beginPath();
-  ctx.arc(hx, hy, Math.max(1.5, width / 100), 0, Math.PI * 2);
+  ctx.arc(hx, hy, Math.max(1.8, width / 92), 0, Math.PI * 2);
   ctx.fill();
 
-  // Línea elástica desde homeCenter hasta cursor cuando algún eje está desplazado.
-  if (anyAxisDisplaced && isFiniteCoord(cursor)) {
+  // Línea guía sutil del centro al cursor cuando la mano salió del óvalo.
+  if (mode === 'displaced' && isFiniteCoord(cursor)) {
     const cx = cursor.x * width;
     const cy = cursor.y * height;
     ctx.strokeStyle = HOME_TETHER_COLOR;
-    ctx.lineWidth = Math.max(1.4, width / 105);
+    ctx.lineWidth = Math.max(1.5, width / 100);
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(hx, hy);
     ctx.lineTo(cx, cy);
     ctx.stroke();
+  }
+
+  // Guías direccionales limpias (↑, ↓, ←, →) justo fuera de los 4 extremos del óvalo.
+  const padX = Math.max(9, width * 0.055);
+  const padY = Math.max(9, height * 0.085);
+  const guides: ReadonlyArray<{ dir: SwipeDirection; label: string; x: number; y: number }> = [
+    { dir: 'up', label: '↑', x: hx, y: Math.max(10, hy - ry - padY) },
+    { dir: 'down', label: '↓', x: hx, y: Math.min(height - 9, hy + ry + padY) },
+    { dir: 'left', label: '←', x: Math.max(10, hx - rx - padX), y: hy },
+    { dir: 'right', label: '→', x: Math.min(width - 10, hx + rx + padX), y: hy },
+  ];
+
+  const baseFontPx = Math.max(10, Math.round(width / 16));
+  const activeFontPx = Math.max(12, Math.round(width / 13));
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  for (const guide of guides) {
+    const isActive = guide.dir === activeDirection;
+    ctx.fillStyle = isActive ? HOME_GUIDE_ARROW_ACTIVE_COLOR : HOME_GUIDE_ARROW_COLOR;
+    ctx.font = `bold ${isActive ? activeFontPx : baseFontPx}px sans-serif`;
+    ctx.fillText(guide.label, guide.x, guide.y);
   }
 
   ctx.restore();
@@ -232,25 +305,40 @@ export function drawHandOverlay(
     drawSkeleton(ctx, hand, width, height, mirrored, false);
   }
 
+  const hasOperator = Boolean(operatorPts);
   const bothAxesArmed = (options.horizontalArmed ?? true) && (options.verticalArmed ?? true);
-  const anyAxisDisplaced = !bothAxesArmed;
-  const isSwipeOrDisplaced = Boolean(options.swipe || options.inCooldown || anyAxisDisplaced);
-  const isArmed = !isSwipeOrDisplaced && (options.armed ?? true);
+  const anyAxisDisplaced = hasOperator && !bothAxesArmed;
+  const isSwipeOrDisplaced = Boolean(options.swipe || (hasOperator && (options.inCooldown || anyAxisDisplaced)));
+  const isArmed = hasOperator && !isSwipeOrDisplaced && (options.armed ?? true);
 
-  // 2. Dibuja la zona neutra adaptativa ("Casa") y su elástico cuando algún eje está desplazado.
-  if (operatorPts && isFiniteCoord(options.homeCenter) && isFiniteCoord(options.homeRadius)) {
-    drawHomeZone(
-      ctx,
-      width,
-      height,
-      options.homeCenter,
-      options.homeRadius,
-      options.cursor,
-      anyAxisDisplaced,
-    );
-  }
+  const ovalCenter = isFiniteCoord(options.homeCenter)
+    ? options.homeCenter
+    : { x: DEFAULT_OVAL_CENTER.x, y: DEFAULT_OVAL_CENTER.y };
+  const ovalRadius =
+    isFiniteCoord(options.homeRadius) && options.homeRadius.x > 0 && options.homeRadius.y > 0
+      ? options.homeRadius
+      : { x: DEFAULT_OVAL_RADIUS.x, y: DEFAULT_OVAL_RADIUS.y };
 
-  // 3. Dibuja la mano del operador activo nítida encima del resto + anillo de estado.
+  const ovalMode: 'idle' | 'armed' | 'displaced' = !hasOperator
+    ? 'idle'
+    : isSwipeOrDisplaced
+      ? 'displaced'
+      : 'armed';
+  const activeDirection = resolveActiveDirection(options, hasOperator, anyAxisDisplaced, ovalCenter, ovalRadius);
+
+  // 2. Dibuja SIEMPRE el óvalo central en (0.5, 0.5) con sus 4 guías direccionales (↑ ↓ ← →).
+  drawCentralOval(
+    ctx,
+    width,
+    height,
+    ovalCenter,
+    ovalRadius,
+    options.cursor,
+    ovalMode,
+    activeDirection,
+  );
+
+  // 3. Dibuja la mano del operador activo nítida encima del óvalo + puntero de control.
   if (operatorPts) {
     drawSkeleton(ctx, operatorPts, width, height, mirrored, true);
 
@@ -304,7 +392,7 @@ export function drawHandOverlay(
     }
   }
 
-  // 4. Flecha direccional de confirmación del swipe.
+  // 4. Flecha direccional de confirmación al centro al disparar.
   if (options.swipe) {
     const arrow = getSwipeArrowVector(options.swipe);
     ctx.save();
@@ -321,7 +409,7 @@ export function drawHandOverlay(
     ? getGestureLabel(options.gesture && options.gesture !== 'ninguno' ? options.gesture : 'ninguno')
     : anyAxisDisplaced
       ? 'CENTRO'
-      : options.inCooldown
+      : hasOperator && options.inCooldown
         ? 'ESPERA'
         : getGestureLabel(options.gesture ?? 'ninguno');
   const badgeColor = isSwipeOrDisplaced ? CURSOR_ACTIVE_RING_COLOR : CURSOR_ARMED_DOT_COLOR;
@@ -335,7 +423,7 @@ export function drawHandOverlay(
   ctx.restore();
 
   // 6. Mini-indicador inferior discreto cuando se ignoran manos de otras personas.
-  const crowdLabel = formatCrowdBadgeText(Boolean(operatorPts), options.ignoredHandsCount ?? 0);
+  const crowdLabel = formatCrowdBadgeText(hasOperator, options.ignoredHandsCount ?? 0);
   if (crowdLabel) {
     ctx.save();
     const badgeWidth = Math.min(width - 6, Math.max(66, crowdLabel.length * 6.4 + 12));

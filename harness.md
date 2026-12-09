@@ -125,3 +125,10 @@
 
 - [x] **H6.1 (`T-12`, Antigravity Hydrogen):** Zona casa adaptativa con máquinas de estado independientes por eje (`horizontalState`, `verticalState`), regreso al centro 100% silencioso en los 4 sentidos, salto/agachado libre en eje vertical, escala proporcional a la palma (`REF_PALM_SIZE = 0.11`, clamp `0.42–1.45`), `MIN_PALM_SIZE = 0.028` + captura `480×360` + umbrales MediaPipe `0.45` para jugadores hasta ~2.5–3 m manteniendo bloqueo estricto a 1 sola mano (`OPERATOR_SWITCH_CONFIRM_FRAMES = 6`, `1.40×`), deriva suave ergonómica, re-centrado silencioso `>= 1200 ms` y elipse visual de zona casa en el overlay 2D.
 - [x] **H6.2 (`ORQ-01`):** Recompilación `npm run build:portable:win`, verificación `23/23` pruebas + `check:offline`, commit + push a `origin/main` y publicación de GitHub Release `v1.0.1-portable`.
+
+---
+
+## Fase 7 — Óvalo fijo central en cámara (`(0.5, 0.5)`) con guías `↑ ↓ ← →` y disparo limpio al cruzar el borde ✅ (`T-13`)
+
+- [x] **H7.1 (`T-13`, Antigravity Hydrogen):** `FIXED_HOME_CENTER = { x: 0.5, y: 0.5 }` siempre centrado y visible (incluso sin mano detectada), radios claros por preset (`normal: 0.19×0.22`, `rapido: 0.155×0.185`, `ultra: 0.12×0.145`), disparo inmediato al cruzar el borde, regreso 100% silencioso, entrada segura sin falsos, guías `↑ ↓ ← →` en `handOverlay.ts` y `25/25` pruebas aprobadas.
+- [x] **H7.2 (`ORQ-01`):** Recompilación `npm run build:portable:win`, verificación `25/25` pruebas + `check:offline`, commit + push a `origin/main` y publicación de GitHub Release `v1.0.2-portable`.
