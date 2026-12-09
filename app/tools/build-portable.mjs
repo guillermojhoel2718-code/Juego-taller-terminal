@@ -138,7 +138,7 @@ if (process.env.NO_OPEN !== '1') {
 }
 `;
 
-const batch = `@echo off
+const batch = String.raw`@echo off
 chcp 65001 >nul
 setlocal
 cd /d "%~dp0"

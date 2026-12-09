@@ -5,10 +5,8 @@ cd /d "%~dp0"
 echo ============================================================
 echo PLAZA ESCAPADA VIRTUAL - CENTRO COMUNITARIO SAN LUIS (PORTABLE OFFLINE)
 echo ============================================================
-if exist "%~dp0node
-ode.exe" (
-  "%~dp0node
-ode.exe" "%~dp0serve.mjs"
+if exist "%~dp0node\node.exe" (
+  "%~dp0node\node.exe" "%~dp0serve.mjs"
   if errorlevel 1 pause
   exit /b
 )
