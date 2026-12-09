@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Plaza Escapada Virtual — Centro Comunitario San Luis</title>
+  <style>
+    @font-face {
+      font-family: 'ChakraPetch';
+      src: url('./assets/fonts/ChakraPetch-Bold.ttf') format('truetype');
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: 'VarelaRound';
+      src: url('./assets/fonts/VarelaRound-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+  </style>
+  <script type="module" crossorigin src="./assets/index-C2fzpgP0.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DjOhKcUM.css">
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Screen feedback flash (golden success / crimson hit) -->
+    <div id="screen-flash"></div>
+
+    <!-- HUD Overlay (visible during playing) -->
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <!-- Top-Left: Score, Lap, Distance, Combo, Timer -->
+        <div class="hud-cluster hud-stats">
+          <div class="stat-pill">
+            <span class="stat-label">PUNTOS</span>
+            <span id="hud-score" class="stat-value">0</span>
+          </div>
+          <div class="stat-pill stat-lap">
+            <span class="stat-label">VUELTA</span>
+            <span id="hud-lap" class="stat-value">1</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-label">DISTANCIA</span>
+            <span id="hud-dist" class="stat-value">0 m</span>
+          </div>
+          <div class="stat-pill stat-combo" id="hud-combo-box">
+            <span class="stat-label">COMBO</span>
+            <span id="hud-combo" class="stat-value">x1</span>
+          </div>
+          <div class="stat-pill stat-time">
+            <span class="stat-label">TIEMPO</span>
+            <span id="hud-time" class="stat-value">45.0s</span>
+          </div>
+        </div>
+
+        <!-- Top-Center: Phase / Mode Badge, Speed & World Status -->
+        <div class="hud-center-zone">
+          <div id="hud-phase-badge" class="phase-badge">CIRCUITO CIRCULAR</div>
+          <div class="hud-sub-pills">
+            <div id="hud-speed" class="speed-readout">100% VEL</div>
+            <div id="hud-world-badge" class="world-badge loading" title="Estado del modelo 3D del complejo">CARGANDO .GLB</div>
+          </div>
+        </div>
+
+        <!-- Top-Right: Vision Panel + Audio/Pause -->
+        <div class="hud-cluster hud-right">
+          <div id="cv-widget" class="cv-widget">
+            <div class="cv-header">
+              <span id="cv-dot" class="cv-dot off"></span>
+              <span id="cv-status-text">Cámara: Teclado</span>
+              <button id="btn-cv-toggle" class="mini-btn" type="button">Activar CV</button>
+            </div>
+            <div id="cv-preview-wrap" class="cv-preview-wrap hidden">
+              <canvas id="cv-canvas" width="180" height="120"></canvas>
+              <button id="btn-cv-calibrate" class="mini-btn cal-btn" type="button">Calibrar</button>
+            </div>
+            <div id="cv-gesture-pill" class="cv-gesture-pill">Gesto: Listo</div>
+            <div class="cv-speed-row" role="group" aria-label="Rapidez de gestos CV">
+              <span class="cv-speed-label">RAPIDEZ</span>
+              <div class="cv-speed-seg">
+                <button class="cv-speed-btn" data-speed="normal" type="button" aria-pressed="false">Normal</button>
+                <button class="cv-speed-btn active" data-speed="rapido" type="button" aria-pressed="true">Rápido</button>
+                <button class="cv-speed-btn" data-speed="ultra" type="button" aria-pressed="false">Ultra</button>
+              </div>
+            </div>
+            <div class="cv-swipe-hint">1 mano (der. o izq.): ↑ Saltar · ↓ Agachar · ←/→ Carril</div>
+          </div>
+
+          <div class="hud-actions">
+            <button id="btn-mute" class="icon-btn" type="button" title="Silenciar audio">🔊</button>
+            <button id="btn-pause" class="icon-btn" type="button" title="Pausa">❚❚</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center-Bottom Contextual Prompt (Warmup & Dodge/Lap Popups) -->
+      <div class="hud-center-prompts">
+        <div id="hud-callout" class="callout hidden"></div>
+        <div id="hud-warmup-tip" class="warmup-tip hidden"></div>
+      </div>
+
+      <!-- Bottom-Center subtle key & swipe legend (hidden on narrow mobile touch) -->
+      <div id="hud-key-bar" class="key-bar">
+        <span><b>Swipe ←/→ · A/D</b> Carril</span>
+        <span><b>Swipe ↑ · ESPACIO</b> Saltar</span>
+        <span><b>Swipe ↓ · ↓/S</b> Agacharse</span>
+        <span><b>P</b> Pausa</span>
+        <span><b>R</b> Reiniciar</span>
+      </div>
+    </div>
+
+    <!-- Title Screen Overlay (over live sunlit 3D circular plaza) -->
+    <div id="title-screen" class="overlay-screen">
+      <div class="title-card">
+        <div class="title-eyebrow">CENTRO COMUNITARIO SAN LUIS • CIRCUITO 3D OFFLINE</div>
+        <h1 class="game-title">PLAZA ESCAPADA VIRTUAL</h1>
+        <div id="title-complex-badge" class="complex-status-badge loading">
+          <span class="complex-status-dot"></span>
+          <span id="title-complex-text">Cargando Centro San Luis (.GLB)…</span>
+        </div>
+        <p class="game-subtitle">
+          Recorre el circuito circular al atardecer alrededor del Centro Comunitario San Luis esquivando bancas, pérgolas, bolardos y jardines.
+          Controla los 4 movimientos con <strong>swipe rápido en el aire</strong> con una mano (derecha o izquierda) — y teclado siempre listo en paralelo.
+        </p>
+
+        <div class="controls-guide">
+          <div class="controls-guide-row">
+            <span class="controls-tag cv-tag">✋ SWIPE CV (1 MANO DER/IZQ)</span>
+            <span class="controls-items"><b>↑</b> Saltar · <b>↓</b> Agacharse · <b>← / →</b> Cambiar carril</span>
+          </div>
+          <div class="controls-guide-row">
+            <span class="controls-tag kb-tag">⌨️ TECLADO RESPALDO</span>
+            <span class="controls-items"><b>← / → / A / D</b> Carril · <b>Espacio / ↑</b> Saltar · <b>↓ / S</b> Agachar · <b>P / R</b></span>
+          </div>
+        </div>
+
+        <div class="title-controls-row">
+          <button id="btn-start" class="primary-btn" type="button">JUGAR</button>
+          <button id="btn-title-cv" class="secondary-btn" type="button">📷 Activar Cámara CV</button>
+        </div>
+
+        <div class="title-customize-row">
+          <div class="custom-group">
+            <span class="custom-label">AVATAR</span>
+            <button class="swatch-btn active" data-palette="0" type="button" title="Terracota">Terracota</button>
+            <button class="swatch-btn" data-palette="1" type="button" title="Cobalto">Cobalto</button>
+            <button class="swatch-btn" data-palette="2" type="button" title="Ámbar">Ámbar</button>
+          </div>
+          <div class="custom-group">
+            <label for="glb-upload" class="upload-btn">📦 Cargar .GLB propio</label>
+            <input id="glb-upload" type="file" accept=".glb,.gltf" hidden>
+            <span id="glb-status" class="glb-status">Avatar 3D listo</span>
+          </div>
+        </div>
+
+        <div class="title-record-bar">
+          <span>MEJOR PUNTAJE: <strong id="title-best-score">0</strong></span>
+          <span>MEJOR DISTANCIA: <strong id="title-best-dist">0 m</strong></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pause-screen" class="overlay-screen hidden">
+      <div class="modal-card">
+        <h2 class="modal-title">PAUSA</h2>
+        <p class="modal-sub">Toma un respiro bajo la pérgola.</p>
+        <div class="modal-buttons">
+          <button id="btn-resume" class="primary-btn" type="button">CONTINUAR</button>
+          <button id="btn-pause-restart" class="secondary-btn" type="button">REINICIAR</button>
+          <button id="btn-pause-title" class="secondary-btn" type="button">MENÚ PRINCIPAL</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over / Instant Reset Overlay -->
+    <div id="gameover-screen" class="overlay-screen hidden">
+      <div class="modal-card gameover-card">
+        <div id="go-badge" class="go-badge">FIN DEL RECORRIDO</div>
+        <h2 id="go-title" class="modal-title">¡TROPEZASTE!</h2>
+        <p id="go-reason" class="modal-sub">Chocaste contra el mobiliario urbano.</p>
+
+        <div class="go-stats-grid">
+          <div class="go-stat">
+            <span class="go-stat-label">PUNTAJE</span>
+            <span id="go-score" class="go-stat-val">0</span>
+          </div>
+          <div class="go-stat">
+            <span class="go-stat-label">DISTANCIA</span>
+            <span id="go-dist" class="go-stat-val">0 m</span>
+          </div>
+          <div class="go-stat">
+            <span class="go-stat-label">COMBO MÁX</span>
+            <span id="go-combo" class="go-stat-val">x1</span>
+          </div>
+          <div class="go-stat">
+            <span class="go-stat-label">RÉCORD</span>
+            <span id="go-best" class="go-stat-val">0</span>
+          </div>
+        </div>
+
+        <label class="fast-practice-toggle">
+          <input id="chk-skip-warmup" type="checkbox" checked>
+          <span>Saltar calentamiento para práctica rápida</span>
+        </label>
+
+        <div class="modal-buttons">
+          <button id="btn-retry" class="primary-btn" type="button">REINTENTAR (R / ESPACIO)</button>
+          <button id="btn-go-title" class="secondary-btn" type="button">MENÚ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden video element used by browser Computer Vision -->
+  <video id="cv-video" playsinline muted autoplay style="display:none;"></video>
+
+</body>
+</html>

@@ -1,0 +1,14 @@
+PLAZA ESCAPADA VIRTUAL - PAQUETE PORTABLE OFFLINE
+
+JUGAR EN OTRO EQUIPO WINDOWS
+1. Copia la carpeta completa portable a tu equipo Windows.
+2. Abre la carpeta y haz doble clic en Iniciar_Juego.bat.
+3. Se abrirá el juego en el navegador predeterminado. Para cerrar, cierra la ventana negra.
+
+WEBCAM Y PRIVACIDAD
+La webcam funciona desde http://127.0.0.1 sin internet. El video y el procesamiento de manos permanecen localmente en tu equipo.
+
+CONTROLES
+Con una mano, haz swipes rápidos: arriba para saltar, abajo para agacharte, izquierda/derecha para cambiar de carril.
+El selector Normal/Rápido/Ultra cambia la velocidad del juego.
+También puedes usar teclado: flechas o A/D para carriles, Espacio/Arriba para saltar, Abajo/S para agacharte, R para reiniciar y P para pausar.

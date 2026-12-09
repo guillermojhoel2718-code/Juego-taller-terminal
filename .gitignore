@@ -9,7 +9,7 @@ node_modules/
 app/dist/
 dist/
 .vite/
-portable/
+portable/node/
 plaza-escapada-virtual-da7518cd-781d-4d6d-8d73-56101f85c794/
 
 # Logs
